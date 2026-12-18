@@ -113,7 +113,7 @@ var pl  = {x:0, z:0, phase:0, walk:0};
 
 var street = [], signs = [], lamps = [], strings = [];
 var rainB = [], rainF = [], splashes = [];
-var lit = 0, ended = false, running = false;
+var lit = 0, ended = false, running = false, playerLight = 0;
 
 var seed = 20261218;
 function rnd(){ seed = (seed*1103515245 + 12345) & 0x7fffffff; return seed/0x7fffffff; }
@@ -150,12 +150,14 @@ function smearSprite(rgb){
 }
 var SMEAR = { warm: smearSprite(RGB.g1), accent: smearSprite(RGB.accent), cream: smearSprite(RGB.cream) };
 
-function signTexture(text, rgb, on, tall){
+function signTexture(text, rgb, on, tall, noBg){
   var w = tall?112:256, h = tall?256:104;
   var c=document.createElement('canvas'); c.width=w; c.height=h;
   var g=c.getContext('2d');
-  g.fillStyle = on ? '#0B191D' : '#0A0D0F';
-  g.fillRect(0,0,w,h);
+  if (!noBg){
+    g.fillStyle = on ? '#0B191D' : '#0A0D0F';
+    g.fillRect(0,0,w,h);
+  }
   var col = 'rgb('+rgb[0]+','+rgb[1]+','+rgb[2]+')';
   g.strokeStyle = on ? col : '#2E2D2C';
   g.lineWidth = 5;
@@ -218,9 +220,9 @@ function buildStreet(){
   }
 
   // three target signs
-  signs.push({side:-1, x:-3.85, z:14.0, y:3.20, w:2.10, h:0.90, text:'سُهيل', warm:false, target:true, tall:false});
-  signs.push({side: 1, x: 3.85, z:30.0, y:3.70, w:2.25, h:0.95, text:'مَطَر', warm:true,  target:true, tall:false});
-  signs.push({side:-1, x:-3.85, z:46.0, y:3.45, w:2.10, h:0.90, text:'بَرْق', warm:false, target:true, tall:false});
+  signs.push({side:0, x:0, z:15.0, y:4.15, w:2.45, h:0.96, text:'سُهيل', warm:false, target:true, tall:false, arch:true});
+  signs.push({side:0, x:0, z:33.0, y:4.15, w:2.60, h:1.00, text:'مَطَر', warm:true,  target:true, tall:false, arch:true});
+  signs.push({side:0, x:0, z:51.0, y:4.15, w:2.45, h:0.96, text:'بَرْق', warm:false, target:true, tall:false, arch:true});
 
   var deco = [
     [-1, 6.0, 4.0, 'ليل', 0], [1, 9.0, 4.6, 'نُهير', 1], [-1, 11.5, 5.3, 'حِبْر', 0],
@@ -242,7 +244,7 @@ function buildStreet(){
     sg.rgb = sg.warm ? RGB.g1 : RGB.accent;
     sg.texOn = signTexture(sg.text, sg.rgb, true, sg.tall);
     sg.texOff = signTexture(sg.text, sg.rgb, false, sg.tall);
-    sg.texBlur = blurCopy(sg.texOn);
+    sg.texBlur = blurCopy(signTexture(sg.text, sg.rgb, true, sg.tall, true));
     sg.flick = rnd()*6;
     sg.burst = 0;
     sg.lit = !sg.target;
@@ -319,11 +321,19 @@ function update(dt){
     if (sg.burst > 0) sg.burst = Math.max(0, sg.burst - dt*1.5);
   }
 
+  playerLight = 0;
+  for (var q2=0;q2<signs.length;q2++){
+    var ss = signs[q2];
+    if (!ss.lit) continue;
+    var dl = Math.abs(ss.z - pl.z);
+    if (dl < 7) playerLight = Math.max(playerLight, 1 - dl/7);
+  }
+
   var near = null;
   for (var m=0;m<signs.length;m++){
     var t = signs[m];
     if (!t.target || t.lit) continue;
-    if (Math.abs(t.z - pl.z) < 3.2){ near = t; break; }
+    if (Math.abs(t.z - pl.z) < 4.2){ near = t; break; }
   }
   setAct(near);
 }
@@ -608,6 +618,13 @@ function drawSigns(){
       if (s.burst > 0) flick = 1 + s.burst*0.7;
     }
 
+    if (s.arch){
+      var wl1 = proj(-WALK+0.2, 5.6, s.z), wl2 = proj(-s.w/2, s.y+s.h, s.z);
+      var wr1 = proj( WALK-0.2, 5.6, s.z), wr2 = proj( s.w/2, s.y+s.h, s.z);
+      ctx.strokeStyle='rgba(11,25,29,0.95)'; ctx.lineWidth=1;
+      if (wl1&&wl2){ ctx.beginPath(); ctx.moveTo(wl1.x,wl1.y); ctx.lineTo(wl2.x,wl2.y); ctx.stroke(); }
+      if (wr1&&wr2){ ctx.beginPath(); ctx.moveTo(wr1.x,wr1.y); ctx.lineTo(wr2.x,wr2.y); ctx.stroke(); }
+    }
     var gp = proj(s.x, 0, s.z);
     var onScreen = !(py.x < -W*0.12 || px.x > W*1.12);
     var vis = onScreen ? 1 : 0.18;
@@ -615,15 +632,21 @@ function drawSigns(){
     // light spilled on the wet ground: perspective streak running toward the viewer
     if (gp && s.lit){
       var cc = s.warm ? RGB.g1 : RGB.accent;
-      var steps = 7, len = 5.0;
+      var steps = 6, len = 4.0;
       for (var k=0;k<steps;k++){
         var za = s.z - (k/steps)*len, zb = s.z - ((k+1)/steps)*len;
         if (zb < cam.z+0.6) break;
         var wA = s.w*0.5*(1 + k*0.16), wB = s.w*0.5*(1 + (k+1)*0.16);
         var q1 = proj(s.x - wA, 0.002, za), q2 = proj(s.x + wA, 0.002, za);
         var q3 = proj(s.x + wB, 0.002, zb), q4 = proj(s.x - wB, 0.002, zb);
-        var aa = 0.22*flick*vis*(1 - k/steps);
-        quad(q1,q2,q3,q4,'rgba('+cc[0]+','+cc[1]+','+cc[2]+','+aa+')');
+        var aa = (s.arch?0.10:0.20)*flick*vis*(1 - k/steps);
+        if (q1&&q2&&q3&&q4){
+          var hg = ctx.createLinearGradient(q1.x, 0, q2.x, 0);
+          hg.addColorStop(0,'rgba('+cc[0]+','+cc[1]+','+cc[2]+',0)');
+          hg.addColorStop(0.5,'rgba('+cc[0]+','+cc[1]+','+cc[2]+','+aa+')');
+          hg.addColorStop(1,'rgba('+cc[0]+','+cc[1]+','+cc[2]+',0)');
+          quad(q1,q2,q3,q4,hg);
+        }
       }
     }
 
@@ -637,10 +660,11 @@ function drawSigns(){
 
     if (gp && s.lit){
       ctx.save();
-      ctx.globalAlpha = 0.25*flick*vis;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.30*flick*vis;
       ctx.translate(px.x, gp.y);
       ctx.scale(1,-1);
-      ctx.drawImage(s.texBlur, 0, 0, wpx, hpx*1.7);
+      ctx.drawImage(s.texBlur, 0, 0, wpx, hpx*1.5);
       ctx.restore();
       ctx.globalAlpha = 1;
       if (s.burst > 0){
@@ -765,7 +789,7 @@ function drawPlayer(){
   ctx.shadowColor = C.accent;
   ctx.shadowBlur = Math.max(6, 0.045*h);
   ctx.lineWidth = Math.max(1.3, 0.0085*h);
-  ctx.strokeStyle = 'rgba(248,80,128,0.95)';
+  ctx.strokeStyle = 'rgba(248,80,128,'+(0.75+0.25*playerLight)+')';
   ctx.beginPath();
   ctx.moveTo(0.112*h,-0.800*h);
   ctx.quadraticCurveTo(0.152*h,-0.62*h,0.150*h,-0.34*h);
@@ -841,6 +865,12 @@ function draw(){
   drawPlayer();
   drawRain(true);
   drawVignette();
+  if (lit > 0){
+    ctx.globalAlpha = 0.028*lit;
+    ctx.fillStyle = 'rgba(248,80,128,1)';
+    ctx.fillRect(0,0,W,H);
+    ctx.globalAlpha = 1;
+  }
 }
 
 var fpsT = 0, frames = 0;
@@ -865,6 +895,11 @@ var nearSign = null;
 function setAct(s){
   nearSign = s;
   if (s) actEl.classList.add('ready'); else actEl.classList.remove('ready');
+  var tip = document.getElementById('tip');
+  if (s && tip && tip.style.opacity !== '0'){
+    tip.style.transition = 'opacity .5s';
+    tip.style.opacity = '0';
+  }
 }
 function lightSign(s){
   if (!s || s.lit) return;
@@ -901,6 +936,9 @@ function startGame(){
   document.getElementById('start').classList.add('hide');
   document.getElementById('end').classList.add('hide');
   running = true;
+  var tip = document.getElementById('tip');
+  tip.style.transition = 'opacity 1.2s';
+  setTimeout(function(){ tip.style.opacity = '0'; }, 7000);
 }
 document.getElementById('go').addEventListener('click', startGame);
 document.getElementById('again').addEventListener('click', function(){
