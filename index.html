@@ -15,12 +15,14 @@ canvas{display:block;width:100%;height:100%}
 .out{text-shadow:3px 0 #050201,-3px 0 #050201,0 3px #050201,0 -3px #050201,2px 2px #050201,-2px 2px #050201,2px -2px #050201,-2px -2px #050201}
 
 #hud{position:absolute;inset:0;pointer-events:none}
-#top{position:absolute;top:14px;right:14px;text-align:right}
-#ttl{font-weight:900;font-size:19px;line-height:1;color:#FAF9FB;transform:skewX(-9deg);transform-origin:right}
-#cnt{margin-top:8px;display:flex;gap:6px;justify-content:flex-end;direction:ltr}
-.pip{width:22px;height:6px;background:#2E2D2C;border-radius:1px;transition:background .25s,box-shadow .25s}
+#top{position:absolute;top:0;left:0;right:0;height:46px;background:rgba(5,2,1,0.90);
+  border-bottom:1px solid rgba(248,80,128,0.22);display:flex;align-items:center;
+  justify-content:flex-end;padding:0 14px}
+#ttl{font-weight:900;font-size:18px;line-height:1;color:#FAF9FB;transform:skewX(-9deg);transform-origin:right}
+#cnt{position:absolute;top:58px;right:14px;display:flex;gap:7px;justify-content:flex-end;direction:ltr}
+.pip{width:9px;height:9px;background:#2E2D2C;border-radius:50%;transition:background .25s,box-shadow .25s}
 .pip.on{background:#F85080;box-shadow:0 0 10px #F85080}
-#tip{position:absolute;top:16px;left:14px;font-size:11.5px;color:#ECE8C6;opacity:.8;max-width:150px;line-height:1.6;text-align:left}
+#tip{position:absolute;top:56px;left:14px;font-size:11.5px;color:#ECE8C6;opacity:.8;max-width:160px;line-height:1.6;text-align:left}
 #foot{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:10px;color:#ECE8C6;opacity:.42;letter-spacing:.5px}
 
 #stick{position:absolute;left:0;bottom:0;width:200px;height:200px;pointer-events:auto;touch-action:none}
@@ -707,116 +709,132 @@ function drawSplashes(){
   }
 }
 
+function limb(x1,y1,x2,y2,w){
+  ctx.beginPath();
+  ctx.moveTo(x1,y1);
+  ctx.lineTo(x2,y2);
+  ctx.lineWidth = w;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#0A1013';
+  ctx.stroke();
+}
+
+function torsoPath(h){
+  ctx.beginPath();
+  ctx.moveTo(-0.104*h,-0.800*h);
+  ctx.quadraticCurveTo(-0.118*h,-0.700*h,-0.086*h,-0.570*h);
+  ctx.lineTo(-0.104*h,-0.372*h);
+  ctx.quadraticCurveTo(0,-0.348*h,0.104*h,-0.372*h);
+  ctx.lineTo(0.086*h,-0.570*h);
+  ctx.quadraticCurveTo(0.118*h,-0.700*h,0.104*h,-0.800*h);
+  ctx.quadraticCurveTo(0,-0.828*h,-0.104*h,-0.800*h);
+  ctx.closePath();
+}
+
 function drawPlayer(){
   var p = proj(pl.x, 0, pl.z);
   if (!p) return;
-  var h = 1.80 * p.s;
+  var h = 1.86 * p.s;
   var x = p.x, y = p.y;
+  var sw = Math.sin(pl.phase)*pl.walk;
+  var bob = Math.abs(Math.sin(pl.phase))*0.009*h*pl.walk;
 
   // pool of magenta light at the feet
-  ctx.globalAlpha = 0.16;
-  var pr = 0.9*p.s;
+  ctx.globalAlpha = 0.15;
+  var pr = 0.95*p.s;
   ctx.drawImage(GLOW.accent, x-pr/2, y-pr*0.22, pr, pr*0.44);
   ctx.globalAlpha = 1;
 
-  // hard shadow
+  // hard shadow, moves with the body
   ctx.beginPath();
-  ctx.ellipse(x, y, 0.30*p.s, 0.085*p.s, 0, 0, Math.PI*2);
-  ctx.fillStyle = 'rgba(5,2,1,0.66)';
+  ctx.ellipse(x + sw*0.035*h, y, 0.30*p.s*(1-0.05*Math.abs(sw)), 0.082*p.s, 0, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(5,2,1,0.64)';
   ctx.fill();
 
   // reflection on the wet road
   ctx.save();
-  ctx.globalAlpha = 0.22;
+  ctx.globalAlpha = 0.20;
   ctx.translate(x, y); ctx.scale(1,-1);
-  ctx.fillStyle = 'rgba(248,80,128,0.30)';
+  ctx.fillStyle = 'rgba(248,80,128,0.34)';
+  torsoPath(h);
+  ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(-0.11*h,0); ctx.lineTo(0.11*h,0);
-  ctx.lineTo(0.09*h,-0.50*h); ctx.lineTo(0.06*h,-0.80*h);
-  ctx.lineTo(-0.06*h,-0.80*h); ctx.lineTo(-0.09*h,-0.50*h);
-  ctx.closePath(); ctx.fill();
+  ctx.ellipse(0,-0.915*h,0.048*h,0.056*h,0,0,Math.PI*2);
+  ctx.fill();
   ctx.restore();
   ctx.globalAlpha = 1;
 
-  var swing = Math.sin(pl.phase)*0.075*h*pl.walk;
-  var bob = Math.abs(Math.sin(pl.phase))*0.010*h*pl.walk;
-  var sway = Math.sin(pl.phase)*0.018;
-
   ctx.save();
   ctx.translate(x, y + bob);
-  ctx.rotate(sway*0.12);
+  ctx.rotate(sw*0.012);
 
-  // ---- legs
-  ctx.strokeStyle = '#0A1013'; ctx.lineCap='round'; ctx.lineWidth = 0.062*h;
-  ctx.beginPath();
-  ctx.moveTo(-0.038*h,-0.40*h); ctx.lineTo(-0.038*h - swing, -0.012*h);
-  ctx.moveTo( 0.038*h,-0.40*h); ctx.lineTo( 0.038*h + swing, -0.012*h);
-  ctx.stroke();
+  // legs (behind)
+  limb(-0.032*h,-0.372*h,-0.032*h + sw*0.050*h,-0.020*h,0.048*h);
+  limb( 0.032*h,-0.372*h, 0.032*h - sw*0.050*h,-0.020*h,0.048*h);
+  ctx.fillStyle = '#0A1013';
+  ctx.beginPath(); ctx.ellipse(-0.032*h + sw*0.050*h,-0.012*h,0.030*h,0.014*h,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse( 0.032*h - sw*0.050*h,-0.012*h,0.030*h,0.014*h,0,0,Math.PI*2); ctx.fill();
 
-  // ---- arms
-  ctx.strokeStyle = '#0A1013'; ctx.lineWidth = 0.050*h;
-  ctx.beginPath();
-  ctx.moveTo(-0.105*h,-0.755*h); ctx.lineTo(-0.128*h + swing*0.7,-0.47*h);
-  ctx.moveTo( 0.105*h,-0.755*h); ctx.lineTo( 0.128*h - swing*0.7,-0.47*h);
-  ctx.stroke();
+  // arms (opposite swing, close to the body)
+  limb(-0.094*h,-0.782*h,-0.126*h - sw*0.048*h,-0.505*h,0.040*h);
+  limb( 0.094*h,-0.782*h, 0.126*h + sw*0.048*h,-0.505*h,0.040*h);
 
-  // ---- coat
+  // torso + coat
+  torsoPath(h);
+  ctx.fillStyle = '#0D181B';
+  ctx.fill();
+
+  // neck + collar
+  ctx.fillStyle = '#0A1013';
+  ctx.fillRect(-0.022*h,-0.868*h,0.044*h,0.072*h);
+  ctx.fillStyle = '#12201F';
+  ctx.fillRect(-0.052*h,-0.822*h,0.104*h,0.022*h);
+
+  // head + hood
   ctx.beginPath();
-  ctx.moveTo(-0.112*h,-0.800*h);
-  ctx.quadraticCurveTo(-0.152*h,-0.62*h,-0.150*h,-0.34*h);
-  ctx.quadraticCurveTo(0,-0.305*h,0.150*h,-0.34*h);
-  ctx.quadraticCurveTo(0.152*h,-0.62*h,0.112*h,-0.800*h);
+  ctx.moveTo(-0.050*h,-0.868*h);
+  ctx.quadraticCurveTo(-0.056*h,-0.962*h,-0.012*h,-0.972*h);
+  ctx.quadraticCurveTo(0.032*h,-0.978*h,0.050*h,-0.940*h);
+  ctx.quadraticCurveTo(0.060*h,-0.896*h,0.048*h,-0.866*h);
   ctx.closePath();
-  ctx.fillStyle = '#0B191D'; ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(0,-0.34*h); ctx.lineTo(0,-0.71*h);
-  ctx.strokeStyle='rgba(5,2,1,0.9)'; ctx.lineWidth=Math.max(1,0.007*h); ctx.stroke();
-  // shoulder line
-  ctx.beginPath();
-  ctx.moveTo(-0.112*h,-0.800*h);
-  ctx.quadraticCurveTo(0,-0.830*h,0.112*h,-0.800*h);
-  ctx.strokeStyle='rgba(5,2,1,0.9)'; ctx.lineWidth=Math.max(1,0.006*h); ctx.stroke();
+  ctx.fillStyle = '#080E11';
+  ctx.fill();
 
-  // ---- hood + head
-  ctx.beginPath();
-  ctx.moveTo(-0.070*h,-0.800*h);
-  ctx.quadraticCurveTo(-0.078*h,-0.905*h,-0.030*h,-0.930*h);
-  ctx.quadraticCurveTo(0.030*h,-0.930*h,0.078*h,-0.905*h);
-  ctx.quadraticCurveTo(0.078*h,-0.815*h,0.070*h,-0.800*h);
-  ctx.closePath();
-  ctx.fillStyle = '#080E11'; ctx.fill();
-
-  // ---- rim light (magenta), strongest on the right edge
+  // rim light: right edge + head, like light coming off the signs
   ctx.shadowColor = C.accent;
-  ctx.shadowBlur = Math.max(6, 0.045*h);
-  ctx.lineWidth = Math.max(1.3, 0.0085*h);
-  ctx.strokeStyle = 'rgba(248,80,128,'+(0.75+0.25*playerLight)+')';
+  ctx.shadowBlur = Math.max(5, 0.042*h) * (1 + playerLight*1.3);
+  ctx.lineWidth = Math.max(1.2, 0.0085*h);
+  ctx.strokeStyle = 'rgba(248,80,128,0.85)';
   ctx.beginPath();
-  ctx.moveTo(0.112*h,-0.800*h);
-  ctx.quadraticCurveTo(0.152*h,-0.62*h,0.150*h,-0.34*h);
+  ctx.moveTo(0.112*h,-0.795*h);
+  ctx.quadraticCurveTo(0.126*h,-0.700*h,0.094*h,-0.560*h);
+  ctx.lineTo(0.122*h,-0.330*h);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(0.070*h,-0.800*h);
-  ctx.quadraticCurveTo(0.078*h,-0.905*h,0.030*h,-0.930*h);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(248,80,128,0.55)';
-  ctx.beginPath();
-  ctx.moveTo(-0.112*h,-0.800*h);
-  ctx.quadraticCurveTo(-0.152*h,-0.62*h,-0.150*h,-0.34*h);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-0.112*h,-0.800*h);
-  ctx.quadraticCurveTo(0,-0.830*h,0.112*h,-0.800*h);
+  ctx.moveTo(0.048*h,-0.866*h);
+  ctx.quadraticCurveTo(0.060*h,-0.896*h,0.050*h,-0.940*h);
+  ctx.quadraticCurveTo(0.032*h,-0.978*h,-0.012*h,-0.972*h);
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  // shoulder lamp
-  ctx.globalAlpha = 0.75;
+  // cool top light from the lamps above
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(236,232,198,0.22)';
+  ctx.beginPath();
+  ctx.moveTo(-0.112*h,-0.795*h);
+  ctx.quadraticCurveTo(0,-0.826*h,0.112*h,-0.795*h);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-0.050*h,-0.868*h);
+  ctx.quadraticCurveTo(-0.056*h,-0.962*h,-0.012*h,-0.972*h);
+  ctx.stroke();
+
+  // small shoulder light
+  ctx.globalAlpha = 0.7;
   ctx.drawImage(GLOW.accent, 0.10*h - 0.075*h, -0.78*h - 0.075*h, 0.15*h, 0.15*h);
   ctx.globalAlpha = 1;
   ctx.restore();
 }
-
 
 function drawFog(){
   var g = ctx.createLinearGradient(0,horizon-90,0,horizon+50);
