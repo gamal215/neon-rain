@@ -111,7 +111,7 @@ var W=360, H=780, dpr=1, f=484, horizon=355;
 var cam = {x:0, y:CAM_Y, z:-CAM_D};
 var pl  = {x:0, z:0, phase:0, walk:0};
 
-var street = [], signs = [], lamps = [];
+var street = [], signs = [], lamps = [], strings = [];
 var rainB = [], rainF = [], splashes = [];
 var lit = 0, ended = false, running = false;
 
@@ -202,7 +202,7 @@ function buildStreet(){
         for (var zz = z+1.1; zz < z+len-1.0; zz += 2.3){
           var p = rnd();
           if (p < 0.40){
-            seg.wins.push({z:zz, y:wy, w:1.05, h:1.6, warm: p < 0.30, a: 0.34 + rnd()*0.36});
+            seg.wins.push({z:zz, y:wy, w:1.05, h:1.6, warm: p < 0.34, a: 0.45 + rnd()*0.40});
           }
         }
       }
@@ -250,6 +250,10 @@ function buildStreet(){
 
   for (var zl = 6; zl < 100; zl += 13){
     lamps.push({side: (zl%26===6? -1 : 1), z: zl});
+  }
+  strings = [];
+  for (var zs = 11; zs < 100; zs += 13){
+    strings.push({z: zs});
   }
 }
 
@@ -455,12 +459,19 @@ function drawBuilding(seg){
   var a = proj(x,0,z0), b = proj(x,seg.h,z0), c = proj(x,seg.h,z1), d = proj(x,0,z1);
   if (!a||!b||!c||!d) return;
   var g = ctx.createLinearGradient(0,b.y,0,a.y);
-  g.addColorStop(0,'rgba(15,32,37,0.98)');
-  g.addColorStop(0.65,'rgba(11,25,29,0.99)');
-  g.addColorStop(1,'rgba(7,15,18,1)');
+  g.addColorStop(0,'rgba(20,42,48,0.98)');
+  g.addColorStop(0.65,'rgba(13,30,35,0.99)');
+  g.addColorStop(1,'rgba(8,17,20,1)');
   quad(a,b,c,d,g);
   ctx.beginPath(); ctx.moveTo(b.x,b.y); ctx.lineTo(a.x,a.y);
   ctx.strokeStyle='rgba(40,62,68,0.55)'; ctx.lineWidth=1; ctx.stroke();
+
+  // roof edge
+  var r1 = proj(x, seg.h, z0), r2 = proj(x, seg.h, z1);
+  if (r1&&r2){
+    ctx.beginPath(); ctx.moveTo(r1.x,r1.y); ctx.lineTo(r2.x,r2.y);
+    ctx.strokeStyle='rgba(40,62,68,0.55)'; ctx.lineWidth=1; ctx.stroke();
+  }
 
   // floor ledges
   for (var fl=4.2; fl < seg.h-1; fl += 2.7){
@@ -473,7 +484,7 @@ function drawBuilding(seg){
 
   // ground floor wash
   var gf1 = proj(x,0.35,z0), gf2 = proj(x,3.1,z0), gf3 = proj(x,3.1,z1), gf4 = proj(x,0.35,z1);
-  quad(gf1,gf2,gf3,gf4,'rgba(144,84,37,0.10)');
+  quad(gf1,gf2,gf3,gf4,'rgba(144,84,37,0.16)');
 
   // shopfront
   for (var i=0;i<seg.shops.length;i++){
@@ -551,6 +562,36 @@ function drawLamps(){
   }
 }
 
+function drawStrings(){
+  for (var i=0;i<strings.length;i++){
+    var z = strings[i].z;
+    if (z < cam.z+1.6 || z > cam.z+58) continue;
+    var pts = [], k;
+    for (k=0;k<=10;k++){
+      var t = k/10;
+      var x = -WALK + t*2*WALK;
+      var y = 4.35 - Math.sin(t*Math.PI)*0.55;
+      pts.push(proj(x,y,z));
+    }
+    ctx.beginPath();
+    var started = false;
+    for (k=0;k<pts.length;k++){
+      var pp = pts[k]; if (!pp) continue;
+      if (!started){ ctx.moveTo(pp.x,pp.y); started = true; } else ctx.lineTo(pp.x,pp.y);
+    }
+    ctx.strokeStyle='rgba(9,20,24,0.95)'; ctx.lineWidth=1.2; ctx.stroke();
+    for (k=1;k<pts.length-1;k++){
+      var q = pts[k]; if (!q) continue;
+      var r = Math.max(1.1, 0.016*q.s);
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(GLOW.warm, q.x-r*5, q.y-r*5, r*10, r*10);
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(q.x,q.y,r,0,Math.PI*2);
+      ctx.fillStyle='#ECE8C6'; ctx.fill();
+    }
+  }
+}
+
 function drawSigns(){
   var arr = signs.filter(function(s){ return s.z > cam.z+0.9 && s.z < cam.z+76; });
   arr.sort(function(a,b){ return b.z - a.z; });
@@ -571,19 +612,19 @@ function drawSigns(){
     var onScreen = !(py.x < -W*0.12 || px.x > W*1.12);
     var vis = onScreen ? 1 : 0.18;
 
-    // light spilled on the wet ground (long vertical smear)
+    // light spilled on the wet ground: perspective streak running toward the viewer
     if (gp && s.lit){
       var cc = s.warm ? RGB.g1 : RGB.accent;
-      var sw = Math.min(wpx*2.0, W*0.55), sh = Math.max(hpx*3.6, 1.1*gp.s);
-      var grd = ctx.createLinearGradient(0, gp.y, 0, gp.y + sh);
-      grd.addColorStop(0,'rgba('+cc[0]+','+cc[1]+','+cc[2]+','+(0.30*flick*vis)+')');
-      grd.addColorStop(0.30,'rgba('+cc[0]+','+cc[1]+','+cc[2]+','+(0.14*flick*vis)+')');
-      grd.addColorStop(1,'rgba('+cc[0]+','+cc[1]+','+cc[2]+',0)');
-      ctx.fillStyle = grd;
-      ctx.fillRect(gp.x - sw/2, gp.y, sw, sh);
-      ctx.globalAlpha = 0.10*flick*vis;
-      ctx.drawImage(s.warm ? GLOW.warm : GLOW.accent, gp.x - sw*0.9, gp.y - sh*0.2, sw*1.8, sh*0.8);
-      ctx.globalAlpha = 1;
+      var steps = 7, len = 5.0;
+      for (var k=0;k<steps;k++){
+        var za = s.z - (k/steps)*len, zb = s.z - ((k+1)/steps)*len;
+        if (zb < cam.z+0.6) break;
+        var wA = s.w*0.5*(1 + k*0.16), wB = s.w*0.5*(1 + (k+1)*0.16);
+        var q1 = proj(s.x - wA, 0.002, za), q2 = proj(s.x + wA, 0.002, za);
+        var q3 = proj(s.x + wB, 0.002, zb), q4 = proj(s.x - wB, 0.002, zb);
+        var aa = 0.22*flick*vis*(1 - k/steps);
+        quad(q1,q2,q3,q4,'rgba('+cc[0]+','+cc[1]+','+cc[2]+','+aa+')');
+      }
     }
 
     if (s.lit){
@@ -792,6 +833,7 @@ function draw(){
   drawBuildings();
   drawWindowReflections();
   drawLamps();
+  drawStrings();
   drawSigns();
   drawFog();
   drawRain(false);
