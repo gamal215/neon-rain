@@ -1260,7 +1260,7 @@ function ghLoad(){
     var parts = o.d.split(';'), arr = [];
     for (var i=0;i<parts.length;i++){
       var f = parts[i].split('|');
-      if (f.length === 3) arr.push([+f[0], +f[1]/100, +f[2]/100]);
+      if (f.length === 3) arr.push([+f[0]/1000, +f[1]/100, +f[2]/100]);
     }
     return arr.length > 4 ? {t:o.t, a:arr} : null;
   } catch(e){ return null; }
