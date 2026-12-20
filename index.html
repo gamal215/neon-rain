@@ -1708,7 +1708,7 @@ document.getElementById('vs').addEventListener('click', function(){ resetRun(tru
 
 if (location.hash.indexOf('ghosttest') > -1){
   window.__nr = { rec: function(){ return rec; }, save: ghSave, load: ghLoad,
-                  reset: resetRun, lit4: function(){ for (var i=0;i<signs.length;i++){ if (signs[i].target && !signs[i].lit) lightSign(signs[i]); } },
+                  reset: resetRun, ghost: function(){ return {x:ghostP.x, z:ghostP.z, on:ghostP.on, on2:ghostOn}; }, lit4: function(){ for (var i=0;i<signs.length;i++){ if (signs[i].target && !signs[i].lit) lightSign(signs[i]); } },
                   start: startGame };
 }
 ghost = ghLoad();
