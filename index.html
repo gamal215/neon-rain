@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- build: 2026-12-29-1 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -65,6 +66,20 @@ canvas{display:block;width:100%;height:100%}
 #end h2{font-weight:900;font-size:28px;line-height:1.15;color:#FAF9FB;transform:skewX(-9deg)}
 #end p{margin-top:10px;font-size:13px;color:#686C5A}
 #end .cr{margin-top:22px;font-size:10px;letter-spacing:1.5px;color:#686C5A}
+#gfxBtn{position:absolute;right:14px;bottom:152px;width:36px;height:36px;border-radius:50%;
+  border:1px solid #2E2D2C;background:rgba(18,17,20,.88);color:#FAF9FB;font-size:15px;line-height:1;
+  pointer-events:auto;z-index:7;font-family:inherit}
+#gfxPanel{position:absolute;right:14px;bottom:196px;width:242px;padding:11px 13px;z-index:8;
+  background:rgba(13,14,16,.97);border:1px solid #2E2D2C;border-radius:2px;display:none;pointer-events:auto}
+#gfxPanel.show{display:block}
+#gfxPanel .gh{font-size:10.5px;letter-spacing:1.4px;color:#D3FD37;margin-bottom:9px}
+#gfxPanel label{display:flex;align-items:center;gap:9px;font-size:11.5px;color:#FAF9FB;padding:3.5px 0;cursor:pointer}
+#gfxPanel input{accent-color:#D3FD37;width:15px;height:15px}
+#gfxPanel .gf{margin-top:8px;padding-top:7px;border-top:1px solid #2E2D2C;font-size:10.5px;color:#686C5A;direction:ltr;text-align:right}
+#gfxToast{position:absolute;left:50%;transform:translateX(-50%);bottom:206px;z-index:9;
+  background:rgba(13,14,16,.95);border:1px solid #D3FD37;color:#FAF9FB;font-size:11.5px;
+  padding:7px 15px;border-radius:2px;opacity:0;transition:opacity .35s;pointer-events:none}
+#gfxToast.show{opacity:1}
 </style>
 </head>
 <body>
@@ -83,6 +98,20 @@ canvas{display:block;width:100%;height:100%}
   <div id="stick"><div id="ring"></div><div id="knob"></div></div>
   <button id="act" type="button">شغّل</button>
   <button id="act2" type="button">لمسة</button>
+
+  <button id="gfxBtn" type="button" aria-label="إعدادات الجرافيكس">&#9881;</button>
+  <div id="gfxPanel">
+    <div class="gh">الجرافيكس &middot; ست تقنيات</div>
+    <label><input type="checkbox" id="sw-refl"><span>انعكاس أرضي &middot; Planar Reflection</span></label>
+    <label><input type="checkbox" id="sw-bloom"><span>توهّج الإضاءة &middot; Emissive Bloom</span></label>
+    <label><input type="checkbox" id="sw-grade"><span>تدريج الألوان &middot; Color Grading</span></label>
+    <label><input type="checkbox" id="sw-vol"><span>ضوء حجمي &middot; Volumetric Light</span></label>
+    <label><input type="checkbox" id="sw-inst"><span>رسم مجمّع &middot; Procedural Instancing</span></label>
+    <label><input type="checkbox" id="sw-pbr"><span>خامات PBR &middot; PBR Textures</span></label>
+    <label><input type="checkbox" id="sw-auto"><span>وضع خفيف تلقائي</span></label>
+    <div class="gf" id="fpsLine">&mdash;</div>
+  </div>
+  <div id="gfxToast"></div>
 
   <div id="start" class="screen">
     <h1 class="out">شارع<span>النِّيون</span></h1>
@@ -121,6 +150,26 @@ var P = {
 var RGB = {
   white:[250,249,251], lime:[211,253,55], dim:[104,108,90], haze:[93,115,133], ink:[6,8,11]
 };
+
+/* ============================================================
+   GRAPHICS KIT — six techniques, every one with its own switch.
+   1 procedural instancing   2 PBR textures      3 planar reflection
+   4 emissive bloom          5 volumetric light  6 colour grading
+   ============================================================ */
+var GFX = {refl:true, bloom:true, grade:true, vol:true, inst:true, pbr:true, auto:true, lite:false};
+var MIRROR = 0, EMIS = false, fpsNow = 0, autoChecks = 0;
+try{
+  var _sg = JSON.parse(localStorage.getItem('nr_gfx_v1')||'null');
+  if (_sg) for (var _k in _sg){ if (_k in GFX) GFX[_k] = _sg[_k]; }
+}catch(e){}
+function gfxSave(){
+  try{ localStorage.setItem('nr_gfx_v1', JSON.stringify({refl:GFX.refl,bloom:GFX.bloom,grade:GFX.grade,vol:GFX.vol,inst:GFX.inst,pbr:GFX.pbr,auto:GFX.auto})); }catch(e){}
+}
+function setLite(on){
+  GFX.lite = !!on;
+  if (on){ GFX.refl=false; GFX.vol=false; }
+  makeTargets();
+}
 
 /* ---------- world constants ---------- */
 var ROAD = 2.35, WALK = 4.25;
@@ -384,6 +433,7 @@ function resize(){
   initRain();
   makeSkyArt();
   makeBloom();
+  makeTargets();
 }
 
 var shakeX=0, shakeY=0;
@@ -391,7 +441,8 @@ function proj(x,y,z){
   var d = z - cam.z;
   if (d <= 0.22) return null;
   var s = f/d;
-  return {x: VPX + (x - cam.x)*s + shakeX, y: horizon + (CAM_Y - y)*s + shakeY, s:s, d:d};
+  var yy = MIRROR ? -y : y;            /* planar reflection: mirror the world about y=0 */
+  return {x: VPX + (x - cam.x)*s + shakeX, y: horizon + (CAM_Y - yy)*s + shakeY, s:s, d:d};
 }
 
 function quad(a,b,c,d,fill){
@@ -613,7 +664,7 @@ function drawRoad(){
     ctx.strokeStyle=rgba(RGB.white,0.16); ctx.lineWidth=1; ctx.stroke();
   }
 
-  drawPuddles();
+  if (GFX.pbr) drawAsphaltMaterial();
 }
 
 function drawPuddles(){
@@ -1101,17 +1152,46 @@ function drawPeople(){
 
 /* ---------- small stuff ---------- */
 function drawLitter(){
-  for (var i=0;i<litter.length;i++){
-    var l=litter[i];
-    if (l.z < cam.z+0.7 || l.z > cam.z+26) continue;
-    var p=proj(l.x,0.02,l.z);
-    if (!p) continue;
-    var w=l.s*p.s;
-    if (w < 1.2) continue;
-    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(l.r+Math.sin(now*0.5+i)*0.1);
-    ctx.fillStyle= i%3===0 ? rgba(RGB.white,0.20) : rgba(RGB.dim,0.30);
-    ctx.fillRect(-w/2,-w*0.16,w,w*0.32);
-    ctx.restore();
+  if (!GFX.inst){
+    for (var i=0;i<litter.length;i++){
+      var l=litter[i];
+      if (l.z < cam.z+0.7 || l.z > cam.z+26) continue;
+      var p=proj(l.x,0.02,l.z);
+      if (!p) continue;
+      var w=l.s*p.s;
+      if (w < 1.2) continue;
+      ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(l.r+Math.sin(now*0.5+i)*0.1);
+      ctx.fillStyle= i%3===0 ? rgba(RGB.white,0.20) : rgba(RGB.dim,0.30);
+      ctx.fillRect(-w/2,-w*0.16,w,w*0.32);
+      ctx.restore();
+    }
+    return;
+  }
+  /* instanced: one path per material, rotation baked into the corners */
+  for (var g=0; g<2; g++){
+    ctx.beginPath();
+    var any=false;
+    for (var k=0;k<litter.length;k++){
+      if ((k%3===0)!==(g===0)) continue;
+      var li=litter[k];
+      if (li.z < cam.z+0.7 || li.z > cam.z+26) continue;
+      var pp=proj(li.x,0.02,li.z);
+      if (!pp) continue;
+      var ww=li.s*pp.s;
+      if (ww<1.2) continue;
+      var ang=li.r+Math.sin(now*0.5+k)*0.1, ca=Math.cos(ang), sa=Math.sin(ang);
+      var hw=ww/2, hh=ww*0.16;
+      var xs=[-hw,hw,hw,-hw], ys=[-hh,-hh,hh,hh];
+      for (var v=0;v<4;v++){
+        var vx=pp.x + xs[v]*ca - ys[v]*sa;
+        var vy=pp.y + xs[v]*sa + ys[v]*ca;
+        if (v===0) ctx.moveTo(vx,vy); else ctx.lineTo(vx,vy);
+      }
+      ctx.closePath(); any=true;
+    }
+    if (!any) continue;
+    ctx.fillStyle = g===0 ? rgba(RGB.white,0.20) : rgba(RGB.dim,0.30);
+    ctx.fill();
   }
 }
 function drawSteam(){
@@ -1130,14 +1210,31 @@ function drawSteam(){
   }
 }
 function drawSplashes(){
-  for (var i=0;i<splashes.length;i++){
-    var s=splashes[i];
-    var p=proj(s.x,0.01,s.z);
-    if (!p) continue;
-    var rr=(0.05+s.t*0.26)*p.s, fade=Math.max(0,1-s.t*1.1);
-    ctx.beginPath(); ctx.ellipse(p.x,p.y,rr,rr*0.30,0,0,Math.PI*2);
-    ctx.strokeStyle=rgba(RGB.white, 0.26*fade); ctx.lineWidth=1.1; ctx.stroke();
+  if (!GFX.inst){
+    for (var i=0;i<splashes.length;i++){
+      var s=splashes[i];
+      var p=proj(s.x,0.01,s.z);
+      if (!p) continue;
+      var rr=(0.05+s.t*0.26)*p.s, fade=Math.max(0,1-s.t*1.1);
+      ctx.beginPath(); ctx.ellipse(p.x,p.y,rr,rr*0.30,0,0,Math.PI*2);
+      ctx.strokeStyle=rgba(RGB.white, 0.26*fade); ctx.lineWidth=1.1; ctx.stroke();
+    }
+    return;
   }
+  /* instanced: all rings in one path, one stroke */
+  ctx.beginPath();
+  var any=false;
+  for (var k=0;k<splashes.length;k++){
+    var sp=splashes[k];
+    var q=proj(sp.x,0.01,sp.z);
+    if (!q) continue;
+    var r2=(0.05+sp.t*0.26)*q.s;
+    if (r2<0.4) continue;
+    ctx.ellipse(q.x,q.y,r2,r2*0.30,0,0,Math.PI*2);
+    any=true;
+  }
+  if (!any) return;
+  ctx.strokeStyle=rgba(RGB.white,0.17); ctx.lineWidth=1.1; ctx.stroke();
 }
 
 /* ---------- signs ---------- */
@@ -1320,21 +1417,48 @@ var camVX=0;
 function drawRainLayer(arr, front){
   ctx.lineCap='butt';
   var shear = -camVX*0.035;
-  for (var i=0;i<arr.length;i++){
-    var p=arr[i];
-    var dx = -p.l*0.18 + shear;
+  if (!GFX.inst){
+    for (var i=0;i<arr.length;i++){
+      var p=arr[i];
+      var dx = -p.l*0.18 + shear;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + dx, p.y + p.l);
+      ctx.strokeStyle = rgba(RGB.white, p.a);
+      ctx.lineWidth = p.w;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.x + dx*0.6, p.y + p.l*0.6);
+      ctx.lineTo(p.x + dx, p.y + p.l);
+      ctx.strokeStyle = rgba(RGB.white, p.a*1.6);
+      ctx.lineWidth = p.w*0.9;
+      ctx.stroke();
+    }
+    return;
+  }
+  /* procedural instancing: every streak of a layer in one path, two width buckets */
+  for (var b=0;b<2;b++){
+    var thick = b===1, any=false;
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(p.x + dx, p.y + p.l);
-    ctx.strokeStyle = rgba(RGB.white, p.a);
-    ctx.lineWidth = p.w;
+    for (var j=0;j<arr.length;j++){
+      var q=arr[j];
+      if ((q.w>1.2)!==thick) continue;
+      var dq=-q.l*0.18+shear;
+      ctx.moveTo(q.x,q.y); ctx.lineTo(q.x+dq, q.y+q.l); any=true;
+    }
+    if (!any) continue;
+    ctx.strokeStyle=rgba(RGB.white, thick?0.105:0.072);
+    ctx.lineWidth = thick?1.9:0.95;
     ctx.stroke();
-    // bright head of the streak
     ctx.beginPath();
-    ctx.moveTo(p.x + dx*0.6, p.y + p.l*0.6);
-    ctx.lineTo(p.x + dx, p.y + p.l);
-    ctx.strokeStyle = rgba(RGB.white, p.a*1.6);
-    ctx.lineWidth = p.w*0.9;
+    for (var k=0;k<arr.length;k++){
+      var r=arr[k];
+      if ((r.w>1.2)!==thick) continue;
+      var dr=-r.l*0.18+shear;
+      ctx.moveTo(r.x+dr*0.6, r.y+r.l*0.6); ctx.lineTo(r.x+dr, r.y+r.l);
+    }
+    ctx.strokeStyle=rgba(RGB.white, thick?0.168:0.115);
+    ctx.lineWidth = thick?1.71:0.86;
     ctx.stroke();
   }
 }
@@ -1550,6 +1674,339 @@ function drawBloom(){
   ctx.drawImage(bloomCv,0,0,W,H);
   ctx.restore();
 }
+
+/* ============================================================
+   GRAPHICS KIT — buffers, materials and passes
+   ============================================================ */
+
+/* ---------- render targets ---------- */
+var reflCv=null, reflCtx=null, reflK=0.52;
+var emisCv=null, emisCtx=null, emisK=0.44;
+var b1Cv=null, b1Ctx=null, b2Cv=null, b2Ctx=null, b1W=0, b1H=0, b2W=0, b2H=0;
+var gradeCv=null, gradeCtx=null;
+function makeTargets(){
+  if (!cv.width) return;
+  var w = cv.width|0, h = cv.height|0;
+  reflK = GFX.lite ? 0.38 : 0.52;
+  emisK = GFX.lite ? 0.30 : 0.44;
+  if (!reflCv) reflCv = document.createElement('canvas');
+  reflCv.width  = Math.max(80, Math.round(w*reflK));
+  reflCv.height = Math.max(80, Math.round(h*reflK));
+  reflCtx = reflCv.getContext('2d');
+  if (!emisCv) emisCv = document.createElement('canvas');
+  emisCv.width  = Math.max(80, Math.round(w*emisK));
+  emisCv.height = Math.max(80, Math.round(h*emisK));
+  emisCtx = emisCv.getContext('2d');
+  b1W = Math.max(24, Math.round(emisCv.width*0.5));  b1H = Math.max(24, Math.round(emisCv.height*0.5));
+  b2W = Math.max(12, Math.round(b1W*0.5));           b2H = Math.max(12, Math.round(b1H*0.5));
+  if (!b1Cv) b1Cv = document.createElement('canvas');
+  b1Cv.width=b1W; b1Cv.height=b1H; b1Ctx=b1Cv.getContext('2d');
+  if (!b2Cv) b2Cv = document.createElement('canvas');
+  b2Cv.width=b2W; b2Cv.height=b2H; b2Ctx=b2Cv.getContext('2d');
+  if (!gradeCv) gradeCv = document.createElement('canvas');
+  gradeCv.width=w; gradeCv.height=h; gradeCtx=gradeCv.getContext('2d');
+}
+
+/* ---------- 2 · PBR: procedural material maps, shaded once ---------- */
+function ihash(x,y,seed){
+  var n = (x*374761393 + y*668265263 + seed*1442695040) | 0;
+  n = (n ^ (n >> 13)) * 1274126177 | 0;
+  return (((n ^ (n >> 16)) & 0x7fffffff) / 0x7fffffff);
+}
+function vnoise(x,y,seed,per){
+  var xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi;
+  var u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf);
+  var m=function(i){ i=i%per; return i<0?i+per:i; };
+  var a=ihash(m(xi),m(yi),seed), b=ihash(m(xi+1),m(yi),seed),
+      c=ihash(m(xi),m(yi+1),seed), d=ihash(m(xi+1),m(yi+1),seed);
+  return (a*(1-u)+b*u)*(1-v) + (c*(1-u)+d*u)*v;
+}
+function fbm(x,y,seed,oct,per){
+  var s=0, amp=0.5, fr=1, tot=0;
+  for (var i=0;i<oct;i++){ s += amp*vnoise(x*fr,y*fr,seed+i*17,per*fr); tot+=amp; amp*=0.5; fr*=2; }
+  return s/tot;
+}
+var ASPHALT=null, ASPHALT_N=256;
+function makeAsphalt(){
+  var S=ASPHALT_N, c=document.createElement('canvas'); c.width=c.height=S;
+  var g=c.getContext('2d'), img=g.createImageData(S,S), d=img.data;
+  var Hh=new Float32Array(S*S), Wt=new Float32Array(S*S), x,y,i;
+  for (y=0;y<S;y++) for (x=0;x<S;x++){
+    i=y*S+x;
+    Hh[i] = fbm(x/S*6,  y/S*6,  7, 4, 6)*0.62 + fbm(x/S*22, y/S*22, 23, 2, 22)*0.38;
+    var wv = fbm(x/S*3.1, y/S*3.1, 41, 3, 3);
+    Wt[i] = Math.max(0, Math.min(1, (wv-0.44)*2.6));
+  }
+  var L1=[-0.42,0.72,0.55], L2=[0.55,0.42,-0.42];
+  var n1=Math.hypot(L1[0],L1[1],L1[2]), n2=Math.hypot(L2[0],L2[1],L2[2]);
+  L1=[L1[0]/n1,L1[1]/n1,L1[2]/n1]; L2=[L2[0]/n2,L2[1]/n2,L2[2]/n2];
+  for (y=0;y<S;y++) for (x=0;x<S;x++){
+    i=y*S+x;
+    var hl=Hh[y*S+((x-1+S)%S)], hr=Hh[y*S+((x+1)%S)];
+    var hu=Hh[((y-1+S)%S)*S+x], hd=Hh[((y+1)%S)*S+x];
+    var nx=(hl-hr)*2.4, ny=(hu-hd)*2.4, nz=1.0;
+    var nl=Math.hypot(nx,ny,nz); nx/=nl; ny/=nl; nz/=nl;
+    var wet=Wt[i];
+    var rough=0.62-wet*0.44;                  /* 0.62 dry .. 0.18 wet */
+    var alb=0.075 + Hh[i]*0.085 + wet*0.025;  /* dark asphalt albedo */
+    var sum=[0,0,0];
+    for (var k=0;k<2;k++){
+      var L = k? L2 : L1;
+      var ndl = nx*L[0]+ny*L[1]+nz*L[2]; if (ndl<0) ndl=0;
+      var hx=L[0], hy=L[1], hz=L[2]+1; var hn=Math.hypot(hx,hy,hz);
+      hx/=hn; hy/=hn; hz/=hn;
+      var ndh = Math.max(0, nx*hx+ny*hy+nz*hz);
+      var shin = Math.min(600, 2/Math.pow(rough,4) - 2);
+      var spec = Math.pow(ndh, shin) * (1-rough);
+      var F0 = 0.04 + wet*0.06;
+      var fres = F0 + (1-F0)*Math.pow(1-ndh,5);
+      var inten = k? 0.5 : 1.0;
+      var tint = k? [0.83,0.99,0.22] : [1,1,1];
+      sum[0] += (alb*ndl + spec*fres*2.2) * tint[0]*inten;
+      sum[1] += (alb*ndl + spec*fres*2.2) * tint[1]*inten;
+      sum[2] += (alb*ndl + spec*fres*2.2) * tint[2]*inten;
+    }
+    d[i*4]   = Math.min(255, Math.round(255*sum[0]*1.6));
+    d[i*4+1] = Math.min(255, Math.round(255*sum[1]*1.6));
+    d[i*4+2] = Math.min(255, Math.round(255*sum[2]*1.6));
+    d[i*4+3] = 255;
+  }
+  g.putImageData(img,0,0);
+  ASPHALT=c;
+}
+/* the shaded material, mapped onto the road in perspective slices */
+function drawAsphaltMaterial(){
+  if (!ASPHALT) return;
+  var zN = cam.z+0.9, zF = cam.z+30, N = GFX.lite?16:28;
+  var pa=ctx.globalAlpha, po=ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation='soft-light';
+  for (var k=0;k<N;k++){
+    var t0=k/N, t1=(k+1)/N;
+    var z0 = zN + Math.pow(t0,1.7)*(zF-zN), z1 = zN + Math.pow(t1,1.7)*(zF-zN);
+    var a=proj(-ROAD,0.001,z0), b=proj(ROAD,0.001,z0), c2=proj(ROAD,0.001,z1), d2=proj(-ROAD,0.001,z1);
+    if (!a||!b||!c2||!d2) continue;
+    var yTop=Math.min(a.y,c2.y), yBot=Math.max(a.y,c2.y);
+    var hgt=yBot-yTop; if (hgt<0.5) continue;
+    var xL=Math.min(a.x,d2.x), xR=Math.max(b.x,c2.x);
+    var wid=xR-xL; if (wid<1) continue;
+    var sy=Math.round((1-t1)*(ASPHALT_N-1));
+    var sh=Math.max(1, Math.round((t1-t0)*ASPHALT_N*1.6));
+    ctx.globalAlpha=0.42*(1-t0*0.6);
+    ctx.drawImage(ASPHALT, 0, sy, ASPHALT_N, sh, xL, yTop, wid, hgt+0.8);
+  }
+  ctx.globalAlpha=pa; ctx.globalCompositeOperation=po;
+}
+
+/* ---------- 3 · planar reflection: mirror pass + wet composite ---------- */
+function reflectionPass(){
+  if (!GFX.refl || !reflCtx) return;
+  var prev=ctx;
+  ctx=reflCtx;
+  ctx.setTransform(reflCv.width/W, 0, 0, reflCv.height/H, 0, 0);
+  ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;
+  ctx.clearRect(0,0,W,H);
+  ctx.beginPath(); ctx.rect(-W*0.15, horizon-2, W*1.3, H-horizon+6); ctx.clip();
+  MIRROR=1;
+  drawSkyline();
+  drawBuildings();
+  drawLamps();
+  drawCables();
+  drawStrings();
+  drawProps();
+  drawSigns();
+  drawPeople();
+  MIRROR=0;
+  ctx.restore();
+  ctx=prev;
+}
+function compositeReflection(){
+  if (!GFX.refl || !reflCtx) return;
+  var zN=cam.z+0.9, zF=cam.z+38;
+  var a=proj(-ROAD,0,zN), b=proj(ROAD,0,zN), c2=proj(ROAD,0,zF), d2=proj(-ROAD,0,zF);
+  if (!a||!b||!c2||!d2) return;
+  var y0=horizon, y1=Math.max(a.y,b.y);
+  if (y1-y0 < 4) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.lineTo(c2.x,c2.y); ctx.lineTo(d2.x,d2.y);
+  ctx.closePath(); ctx.clip();
+  ctx.globalCompositeOperation='lighter';
+  var bands = GFX.lite?7:13;
+  for (var k=0;k<bands;k++){
+    var t0=k/bands, t1=(k+1)/bands;
+    var sy=(horizon/H)*reflCv.height + t0*((y1-y0)/H)*reflCv.height;
+    var sh=Math.max(1, ((y1-y0)/H)*reflCv.height*(t1-t0)+0.9);
+    var wob=Math.sin(now*1.9 + k*0.85)*(1.1 + k*0.8);
+    var aa=0.21*Math.pow(1-t0,1.25);
+    if (aa<0.004) continue;
+    ctx.globalAlpha=aa;
+    ctx.drawImage(reflCv, 0, sy, reflCv.width, sh, -wob, y0+t0*(y1-y0), W, (y1-y0)*(t1-t0)*1.07);
+  }
+  ctx.restore();
+  ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+}
+
+/* ---------- 4 · emissive bloom ---------- */
+function emissivePass(){
+  if (!GFX.bloom || !emisCtx) return;
+  var prev=ctx;
+  ctx=emisCtx;
+  ctx.setTransform(emisCv.width/W, 0, 0, emisCv.height/H, 0, 0);
+  ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;
+  ctx.clearRect(0,0,W,H);
+  ctx.globalCompositeOperation='lighter';   /* only light adds; ink stays dark */
+  ctx.globalAlpha=0.68;
+  EMIS=true;
+  drawLamps();
+  drawCables();
+  drawStrings();
+  drawSigns();
+  drawDrops();
+  drawForeground();
+  EMIS=false;
+  ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;
+  ctx=prev;
+}
+function blurSelf(c2,cv,w,h,passes){
+  c2.globalCompositeOperation='lighter';
+  for (var p=0;p<passes;p++){
+    var r=1+p*1.6;
+    c2.globalAlpha=0.32;
+    c2.drawImage(cv,-r,0,w,h);
+    c2.drawImage(cv, r,0,w,h);
+    c2.drawImage(cv,0,-r,w,h);
+    c2.drawImage(cv,0, r,w,h);
+  }
+  c2.globalAlpha=1; c2.globalCompositeOperation='source-over';
+}
+function bloomPass(){
+  if (!GFX.bloom || !emisCtx) return;
+  b1Ctx.globalCompositeOperation='copy'; b1Ctx.globalAlpha=1;
+  b1Ctx.drawImage(emisCv,0,0,b1W,b1H);
+  b2Ctx.globalCompositeOperation='copy';
+  b2Ctx.drawImage(b1Cv,0,0,b2W,b2H);
+  blurSelf(b2Ctx,b2Cv,b2W,b2H,2);
+  blurSelf(b1Ctx,b1Cv,b1W,b1H,1);
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha = GFX.lite?0.11:0.15;
+  ctx.drawImage(b1Cv,0,0,W,H);
+  ctx.globalAlpha = GFX.lite?0.13:0.17;
+  ctx.drawImage(b2Cv,0,0,W,H);
+  ctx.restore();
+  ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+}
+
+/* ---------- 5 · volumetric light ---------- */
+var SHAFT=null;
+function makeShaft(){
+  var w=96, h=256, c=document.createElement('canvas'); c.width=w; c.height=h;
+  var g=c.getContext('2d'), img=g.createImageData(w,h), d=img.data;
+  for (var y=0;y<h;y++){
+    var t=y/(h-1), half=0.15+0.36*t;
+    for (var x=0;x<w;x++){
+      var u=(x/(w-1)-0.5)/half;
+      var edge=Math.max(0,1-u*u);
+      var fall=Math.pow(1-t,1.7);
+      var streak=0.70+0.30*Math.sin(y*0.10+Math.sin(x*0.08)*2.4);
+      var i=(y*w+x)*4;
+      d[i]=255; d[i+1]=252; d[i+2]=238;
+      d[i+3]=Math.max(0,Math.min(255, 255*edge*edge*fall*streak));
+    }
+  }
+  g.putImageData(img,0,0);
+  SHAFT=c;
+}
+function beam(x0,y0,x1,y1,width,alpha){
+  if (!SHAFT||alpha<0.004) return;
+  var dx=x1-x0, dy=y1-y0, len=Math.hypot(dx,dy);
+  if (len<10||width<4) return;
+  ctx.save();
+  ctx.translate(x0,y0);
+  ctx.rotate(Math.atan2(dy,dx)-Math.PI/2);
+  ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=alpha;
+  ctx.drawImage(SHAFT, -width/2, 0, width, len);
+  ctx.restore();
+  ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+}
+function drawVolumetric(){
+  if (!GFX.vol) return;
+  var shim = 0.88 + 0.12*Math.sin(now*1.6) + 0.04*Math.sin(now*5.1);
+  for (var i=0;i<lamps.length;i++){
+    var L=lamps[i];
+    if (L.z < cam.z+1.2 || L.z > cam.z+44) continue;
+    var bx=L.side*(WALK-0.32);
+    var head=proj(bx - L.side*0.95, 4.42, L.z);
+    var foot=proj(bx - L.side*1.0, 0.05, L.z);
+    if (!head||!foot) continue;
+    var dz = L.z-cam.z;
+    if (dz < 3.5) continue;                       /* a lamp at your shoulder has no shaft to draw */
+    var fade = Math.min(1, (dz-3.5)/6);
+    beam(head.x, head.y+0.06*head.s, foot.x, foot.y,
+         Math.min(W*0.42, Math.max(9, 1.5*head.s)), (L.hero?0.14:0.08)*shim*fade);
+  }
+  for (var k=0;k<signs.length;k++){
+    var s=signs[k];
+    if (!s.lit || !s.banner) continue;
+    if (s.z < cam.z+2 || s.z > cam.z+56) continue;
+    var a=proj(-1.2, s.y, s.z), b=proj(0.6, 0.10, s.z-3.4);
+    if (!a||!b) continue;
+    var dz2 = s.z-cam.z;
+    if (dz2 < 4) continue;
+    beam(a.x, a.y, b.x, b.y, Math.min(W*0.55, Math.max(22, 2.2*a.s)),
+         0.085*shim*Math.min(1,(dz2-4)/8));
+  }
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  for (var m=0;m<3;m++){
+    var t=(now*0.045 + m*0.34)%1;
+    var yy = horizon + (H-horizon)*(0.12 + 0.58*t);
+    var aa=0.020*Math.sin(Math.PI*t);
+    var g2=ctx.createLinearGradient(0,yy-28,0,yy+28);
+    g2.addColorStop(0,'rgba(93,115,133,0)');
+    g2.addColorStop(0.5,'rgba(150,175,200,'+aa.toFixed(3)+')');
+    g2.addColorStop(1,'rgba(93,115,133,0)');
+    ctx.fillStyle=g2; ctx.fillRect(0,yy-28,W,56);
+  }
+  ctx.restore();
+}
+
+/* ---------- 6 · colour grading ----------
+   split-tone + contrast curve, composited straight onto the frame:
+   no full-frame read-back, so it costs two blend fills, not a copy. */
+function gradePass(){
+  if (!GFX.grade) return;
+  ctx.save();
+  // shadows: cool teal lift, strongest at the bottom of frame
+  ctx.globalCompositeOperation='soft-light';
+  var g1=ctx.createLinearGradient(0,H*0.16,0,H);
+  g1.addColorStop(0,'rgba(58,112,146,0)');
+  g1.addColorStop(1,'rgba(34,84,116,'+(GFX.lite?0.16:0.26)+')');
+  ctx.fillStyle=g1; ctx.fillRect(0,0,W,H);
+  // highlights: warm gain toward the lamps and the sky
+  var g2=ctx.createLinearGradient(0,0,0,H*0.62);
+  g2.addColorStop(0,'rgba(255,232,172,'+(GFX.lite?0.10:0.17)+')');
+  g2.addColorStop(1,'rgba(255,232,172,0)');
+  ctx.fillStyle=g2; ctx.fillRect(0,0,W,H);
+  // contrast: a soft S across the midtones, plus a touch of saturation via overlay
+  ctx.globalCompositeOperation='overlay';
+  var g3=ctx.createLinearGradient(0,H*0.22,0,H*0.92);
+  g3.addColorStop(0,'rgba(150,164,178,'+(GFX.lite?0.10:0.16)+')');
+  g3.addColorStop(0.55,'rgba(96,104,112,'+(GFX.lite?0.05:0.09)+')');
+  g3.addColorStop(1,'rgba(60,66,72,0)');
+  ctx.fillStyle=g3; ctx.fillRect(0,0,W,H);
+  ctx.restore();
+  ctx.globalCompositeOperation='source-over';
+  ctx.globalAlpha=1;
+}
+
+/* ---------- benchmark harness ---------- */
+var BENCH = {on:false, acc:0, n:0};
+
 var grain=null;
 function makeGrain(){
   var c=document.createElement('canvas'); c.width=128; c.height=128;
@@ -1580,15 +2037,19 @@ function drawFlash(){
 }
 
 function draw(){
+  var T0 = BENCH.on ? performance.now() : 0;
   drawSky();
   drawSkyline();
   drawRoad();
+  if (GFX.refl){ reflectionPass(); compositeReflection(); }
+  drawPuddles();
   drawBuildings();
   drawLamps();
   drawCables();
   drawProps();
   drawStrings();
   drawSigns();
+  drawVolumetric();
   drawRain(false);
   drawDrops();
   drawLitter();
@@ -1598,11 +2059,13 @@ function draw(){
   drawPlayer();
   drawGhost();
   drawRain(true);
-  drawBloom();
+  if (GFX.bloom){ emissivePass(); bloomPass(); }
   drawForeground();
   drawVignette();
   drawGrain();
   drawFlash();
+  if (GFX.grade) gradePass();
+  if (BENCH.on) BENCH.acc += performance.now()-T0;
 }
 
 /* ---------- state that the ghost replay needs ---------- */
@@ -1753,7 +2216,12 @@ function loop(t){
   frames++; fpsT+=dt;
   if (fpsT>2.5){
     var fps=frames/fpsT;
+    fpsNow=fps;
+    autoChecks++;
     if (fps<24 && dprCap>1 && !degraded){ degraded=true; dprCap=1; resize(); }
+    else if (GFX.auto && !GFX.lite && autoChecks>1 && fps<30){ setLite(true); gfxSync(); gfxToast('وضع خفيف تلقائي'); }
+    var fl=document.getElementById('fpsLine');
+    if (fl) fl.textContent = Math.round(fps)+' إطار/ث' + (GFX.lite?' · خفيف':'');
     fpsT=0; frames=0;
   }
 }
@@ -1844,6 +2312,33 @@ function resetRun(withGhost){
 document.getElementById('again').addEventListener('click', function(){ resetRun(false); });
 document.getElementById('vs').addEventListener('click', function(){ resetRun(true); });
 
+/* ---------- graphics panel ---------- */
+var gfxBtn=document.getElementById('gfxBtn'), gfxPanel=document.getElementById('gfxPanel');
+var GFX_SW={refl:'sw-refl',bloom:'sw-bloom',grade:'sw-grade',vol:'sw-vol',inst:'sw-inst',pbr:'sw-pbr',auto:'sw-auto'};
+function gfxSync(){
+  for (var k in GFX_SW){ var el=document.getElementById(GFX_SW[k]); if (el) el.checked=!!GFX[k]; }
+}
+function gfxToast(msg){
+  var t=document.getElementById('gfxToast');
+  if (!t) return;
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(function(){ t.classList.remove('show'); },2400);
+}
+if (gfxBtn && gfxPanel){
+  gfxBtn.addEventListener('click', function(){ gfxPanel.classList.toggle('show'); });
+  for (var _k2 in GFX_SW){ (function(kk){
+    var el=document.getElementById(GFX_SW[kk]);
+    if (!el) return;
+    el.addEventListener('change', function(){
+      GFX[kk]=el.checked;
+      if (kk==='auto' && !el.checked) GFX.lite=false;
+      gfxSave(); makeTargets(); gfxSync();
+    });
+  })(_k2); }
+  gfxSync();
+}
+window.__gfx = GFX;
+
 /* ---------- boot ---------- */
 ghost=ghLoad();
 if (ghost){
@@ -1851,7 +2346,7 @@ if (ghost){
   var hh=document.getElementById('ghosthint'); if (hh) hh.style.display='block';
   var g2=document.getElementById('go2'); if (g2) g2.style.display='block';
 }
-buildSprites(); buildSmears();
+buildSprites(); buildSmears(); makeAsphalt(); makeShaft();
 resize(); buildStreet(); makeGrain();
 window.addEventListener('resize', resize);
 requestAnimationFrame(loop);
@@ -1877,6 +2372,59 @@ requestAnimationFrame(loop);
   if (q.tipoff){ var tp=document.getElementById('tip'); if (tp) tp.style.display='none'; }
   if (q.freeze){ running=false; cam.x=pl.x*0.5-CAM_OFF; }
 })();
+
+/* ---------- graphics benchmark: open with #bench ---------- */
+function runBench(){
+  var keys=['refl','bloom','grade','vol','inst','pbr'];
+  var cfgs=[{n:'off',v:{}},{n:'all',v:{refl:1,bloom:1,grade:1,vol:1,inst:1,pbr:1}}];
+  for (var i=0;i<keys.length;i++){ var o={}; o[keys[i]]=1; cfgs.push({n:keys[i],v:o}); }
+  var out={}, ci=0, fi=0, warm=24, meas=100;
+  var el=document.createElement('div');
+  el.style.cssText='position:fixed;left:8px;top:52px;z-index:99;background:rgba(10,11,12,.94);color:#D3FD37;font:11px monospace;padding:9px 11px;border:1px solid #2E2D2C;direction:ltr;white-space:pre;max-width:94vw';
+  document.body.appendChild(el);
+  GFX.auto=false; running=false; move.x=0; move.y=0;
+  BENCH.on=true; BENCH.acc=0;
+  function apply(v){
+    for (var k=0;k<keys.length;k++) GFX[keys[k]]=!!v[keys[k]];
+    makeTargets(); BENCH.acc=0;
+  }
+  function show(){
+    el.textContent = cfgs.map(function(c){
+      return c.n+'  '+(out[c.n]!==undefined ? out[c.n].toFixed(2)+' ms' : '...');
+    }).join('\n');
+  }
+  function step(){
+    if (ci>=cfgs.length){ done(); return; }
+    if (fi===0){ apply(cfgs[ci].v); show(); }
+    fi++;
+    if (fi===warm){ BENCH.acc=0; }
+    if (fi>=warm+meas){
+      out[cfgs[ci].n]=BENCH.acc/meas;
+      ci++; fi=0;
+    }
+    requestAnimationFrame(step);
+  }
+  function done(){
+    BENCH.on=false;
+    var base=out['off']||1, all=out['all']||1;
+    var lines=[];
+    for (var k=0;k<cfgs.length;k++){
+      var n=cfgs[k].n, ms=out[n];
+      lines.push(n+' = '+ms.toFixed(2)+' ms  (~'+Math.round(1000/ms)+' fps)');
+    }
+    lines.push('----');
+    lines.push('all/off = '+(all/base).toFixed(2)+'x frame cost');
+    window.__bench={ms:out, base:base, all:all};
+    el.textContent='BENCH (draw ms/frame)\n'+lines.join('\n');
+    document.title='BENCH_DONE';
+  }
+  step();
+}
+(function(){
+  var h=(location.hash||'')+' '+(location.search||'');
+  if (/bench/.test(h)) setTimeout(runBench, 600);
+})();
+
 })();
 </script>
 </body>
